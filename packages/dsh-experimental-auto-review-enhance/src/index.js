@@ -39,8 +39,11 @@
  *     structured denial identity the UI reads is left untouched.
  *
  * The Auto/not-Auto choice, the optional reviewer language and the AI
- * visibility choice live in a small per-profile JSON file under
- * `$DSH_HOME/experimental-auto-review-enhance/<profile>.json`. The official
+ * visibility choice live in a small per-profile JSON file inside the profile
+ * directory (`profiles/<name>/.auto-review-enhance.json`), so the choice is
+ * profile-scoped configuration that travels with the profile. Pre-0.1.1 files
+ * under `$DSH_HOME/experimental-auto-review-enhance/` are adopted on first
+ * read. The official
  * `permission.defaultPreset` is never touched, so the composition always
  * boots and there is no second source of truth.
  *
@@ -207,44 +210,68 @@ function withReviewerReason(content, reason) {
   return blocks;
 }
 
-/** Current state directory; a renamed package must not silently drop a saved choice. */
-const STATE_DIR = 'experimental-auto-review-enhance';
+/**
+ * Profile-scoped configuration file, kept inside the profile directory like
+ * the official `.plugin-manager/` state. It is user configuration, so it must
+ * travel with the profile (and its config repository), not sit in the shared
+ * harness home.
+ */
+const STATE_FILENAME = '.auto-review-enhance.json';
 
-/** State directories from earlier names, read only when the current one has no file. */
-const LEGACY_STATE_DIRS = ['permission-auto', 'permission-auto-default'];
+/** Pre-0.1.1 home directories, newest first; a rename must not drop a saved choice. */
+const LEGACY_STATE_DIRS = ['experimental-auto-review-enhance', 'permission-auto', 'permission-auto-default'];
 
-/** Resolve the Harness home and profile name, or `null` when unavailable. */
+/** Resolve the profile directory, harness home, and profile name. */
 function stateHomeOf(ctx) {
   try {
     const profile = typeof ctx.get === 'function' ? ctx.get('profileContext') : undefined;
     const home = profile?.home
       ?? process.env.DSH_HOME
       ?? (process.env.HOME === undefined ? undefined : join(process.env.HOME, '.dsh'));
-    if (home === undefined) return null;
-    return { home, profile: profile?.name ?? 'default' };
+    return { dir: profile?.dir, home, profile: profile?.name ?? 'default' };
   } catch {
-    return null;
+    return { dir: undefined, home: undefined, profile: 'default' };
   }
 }
 
-/** Per-profile state path, or `null` when the profile layout is unavailable. */
+/**
+ * Per-profile configuration path inside the profile directory, or `null`
+ * when the profile layout is unavailable (a bare non-profile composition).
+ */
 function statePathOf(ctx) {
-  const resolved = stateHomeOf(ctx);
-  return resolved === null ? null : join(resolved.home, STATE_DIR, `${resolved.profile}.json`);
+  const { dir } = stateHomeOf(ctx);
+  return dir === undefined ? null : join(dir, STATE_FILENAME);
 }
 
-/** Pre-rename state paths, in newest-to-oldest order. */
+/** Pre-0.1.1 home state paths, in newest-to-oldest order. */
 function legacyStatePathsOf(ctx) {
-  const resolved = stateHomeOf(ctx);
-  return resolved === null
+  const { home, profile } = stateHomeOf(ctx);
+  return home === undefined
     ? []
-    : LEGACY_STATE_DIRS.map((directory) => join(resolved.home, directory, `${resolved.profile}.json`));
+    : LEGACY_STATE_DIRS.map((directory) => join(home, directory, `${profile}.json`));
+}
+
+/**
+ * Move a pre-0.1.1 home state file into the profile directory once. The
+ * current file always wins; a failed move is non-fatal because the legacy
+ * path stays readable.
+ */
+function adoptLegacyState(ctx, path) {
+  if (existsSync(path)) return;
+  const source = legacyStatePathsOf(ctx).find((candidate) => existsSync(candidate));
+  if (source === undefined) return;
+  try {
+    renameSync(source, path);
+  } catch (error) {
+    log(ctx, 'warn', `could not move ${source} into the profile directory (${describeError(error)}); reading it in place`);
+  }
 }
 
 /** Read the complete stored state; any unreadable state is an empty record. */
 function readStateRecord(ctx) {
   try {
     const current = statePathOf(ctx);
+    if (current !== null) adoptLegacyState(ctx, current);
     const path = current !== null && existsSync(current)
       ? current
       : legacyStatePathsOf(ctx).find((candidate) => existsSync(candidate));

@@ -46,11 +46,15 @@ creation instead of writing an unsupported value into the permission Config.
    model-facing error content in `tools/post-execute`; the structured denial
    identity stays untouched, so the UI keeps its localized denial card.
 
-All three choices live in a small per-profile JSON file:
+All three choices live in a small per-profile JSON file inside the profile
+directory, so they travel with the profile like other profile-scoped state:
 
 ```text
-$DSH_HOME/experimental-auto-review-enhance/<profile>.json
+$DSH_HOME/profiles/<profile>/.auto-review-enhance.json
 ```
+
+Pre-0.1.1 files under `$DSH_HOME/experimental-auto-review-enhance/` (and the
+older `permission-auto/`) are moved into the profile directory on first read.
 
 Nothing is written into the `permission` Config. The official
 `permission.defaultPreset` keeps its normal value, so the composition always
@@ -167,10 +171,10 @@ rm -rf ~/.dsh/experimental-auto-review-enhance
   the call was cancelled, or another plugin blocked the result first. Turn the
   option on and save; the reviewer always returns a reason for a reviewer
   `deny` unless its policy text leaves it optional.
-- **State file location.** The choice is stored per profile under
-  `$DSH_HOME/experimental-auto-review-enhance/<profile>.json`. A choice saved
-  by the old `permission-auto` package is still read; the next write uses the
-  new directory.
+- **State file location.** The choice is stored per profile at
+  `$DSH_HOME/profiles/<profile>/.auto-review-enhance.json`. A pre-0.1.1 file
+  under `$DSH_HOME/experimental-auto-review-enhance/` or the old
+  `permission-auto/` directory is adopted (moved) on first read.
 
 ## Verification
 

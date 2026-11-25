@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -15,6 +15,9 @@ import { apply, CONFIG_PATH, inject, name } from '../src/index.js';
 function makeContext(options = {}) {
   const calls = [];
   const home = options.home ?? mkdtempSync(join(tmpdir(), 'dsh-experimental-auto-review-enhance-'));
+  const profileName = options.profileName ?? 'web';
+  const dir = options.dir ?? join(home, 'profiles', profileName);
+  mkdirSync(dir, { recursive: true });
   const state = { preset: null, sandbox: null, approval: null, seeded: false };
   const presets = {
     autoAdmit: options.autoAdmit ?? true,
@@ -94,7 +97,7 @@ function makeContext(options = {}) {
     },
     get(key) {
       if (key === 'settings') return settings;
-      if (key === 'profileContext') return { home, name: 'web' };
+      if (key === 'profileContext') return { home, dir, name: profileName };
       return undefined;
     },
     on(event, handler, listenerOptions) {
@@ -107,7 +110,7 @@ function makeContext(options = {}) {
     disposers: [],
     logger: { info() {}, warn() {} },
   };
-  return { ctx, calls, presets, settings, listeners, home, state, llm, routes };
+  return { ctx, calls, presets, settings, listeners, home, dir, state, llm, routes };
 }
 
 /** Reset one fake session's permission facts to "genuinely fresh". */
@@ -124,7 +127,7 @@ test('registers under the expected Cordis name and waits for its services', () =
 });
 
 test('the component page enables the Auto default without touching Settings', async () => {
-  const { ctx, routes, home } = makeContext();
+  const { ctx, routes, home, dir } = makeContext();
   apply(ctx);
   const initial = await callRoute(routes[0], 'GET');
   assert.deepEqual(initial, {
@@ -136,12 +139,12 @@ test('the component page enables the Auto default without touching Settings', as
     status: 200,
     body: { defaultPreset: 'auto', reviewLanguage: 'en', reviewReasonToModel: false, autoAvailable: true },
   });
-  assert.equal(JSON.parse(readFileSync(join(home, 'experimental-auto-review-enhance', 'web.json'), 'utf8')).defaultPreset, 'auto');
+  assert.equal(JSON.parse(readFileSync(join(dir, '.auto-review-enhance.json'), 'utf8')).defaultPreset, 'auto');
   rmSync(home, { recursive: true, force: true });
 });
 
 test('the config endpoint validates every field and merges partial writes', async () => {
-  const { ctx, routes, home } = makeContext();
+  const { ctx, routes, home, dir } = makeContext();
   apply(ctx);
   const invalidDefault = await callRoute(routes[0], 'POST', { defaultPreset: 'read-only' });
   assert.equal(invalidDefault.status, 400);
@@ -168,7 +171,7 @@ test('the config endpoint validates every field and merges partial writes', asyn
     status: 200,
     body: { defaultPreset: '', reviewLanguage: 'zh', reviewReasonToModel: true, autoAvailable: true },
   });
-  assert.deepEqual(JSON.parse(readFileSync(join(home, 'experimental-auto-review-enhance', 'web.json'), 'utf8')), {
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, '.auto-review-enhance.json'), 'utf8')), {
     defaultPreset: '',
     reviewLanguage: 'zh',
     reviewReasonToModel: true,
@@ -190,13 +193,13 @@ test('the config endpoint refuses Auto while the integration is absent', async (
 });
 
 test('a stored Auto choice degrades to the real default when the integration disappears', async () => {
-  const { ctx, routes, presets, home } = makeContext();
+  const { ctx, routes, presets, home, dir } = makeContext();
   apply(ctx);
   await callRoute(routes[0], 'POST', { defaultPreset: 'auto' });
   presets.autoAdmit = false;
   const snapshot = await callRoute(routes[0], 'GET');
   assert.deepEqual(snapshot.body, { defaultPreset: 'auto', reviewLanguage: 'en', reviewReasonToModel: false, autoAvailable: false });
-  assert.equal(JSON.parse(readFileSync(join(home, 'experimental-auto-review-enhance', 'web.json'), 'utf8')).defaultPreset, 'auto', 'the choice is remembered, not erased');
+  assert.equal(JSON.parse(readFileSync(join(dir, '.auto-review-enhance.json'), 'utf8')).defaultPreset, 'auto', 'the choice is remembered, not erased');
   rmSync(home, { recursive: true, force: true });
 });
 
@@ -261,11 +264,8 @@ test('seeded sessions keep the preset they were left in', async () => {
 
 
 test('an unreadable state file falls back to stock behavior', async () => {
-  const home = mkdtempSync(join(tmpdir(), 'dsh-experimental-auto-review-enhance-'));
-  const { mkdirSync } = await import('node:fs');
-  mkdirSync(join(home, 'experimental-auto-review-enhance'), { recursive: true });
-  writeFileSync(join(home, 'experimental-auto-review-enhance', 'web.json'), '{not json');
-  const { ctx, routes } = makeContext({ home });
+  const { ctx, routes, home, dir } = makeContext();
+  writeFileSync(join(dir, '.auto-review-enhance.json'), '{not json');
   apply(ctx);
   const snapshot = await callRoute(routes[0], 'GET');
   assert.deepEqual(snapshot.body, { defaultPreset: '', reviewLanguage: 'en', reviewReasonToModel: false, autoAvailable: true });
@@ -316,10 +316,9 @@ test('state is scoped per profile', async () => {
   const web = makeContext({ home });
   apply(web.ctx);
   await callRoute(web.routes[0], 'POST', { defaultPreset: 'auto' });
-  assert.ok(existsSync(join(home, 'experimental-auto-review-enhance', 'web.json')));
+  assert.ok(existsSync(join(web.dir, '.auto-review-enhance.json')));
 
-  const desktop = makeContext({ home });
-  desktop.ctx.get = (key) => (key === 'profileContext' ? { home, name: 'desktop' } : undefined);
+  const desktop = makeContext({ home, profileName: 'desktop' });
   apply(desktop.ctx);
   const snapshot = await callRoute(desktop.routes[0], 'GET');
   assert.equal(snapshot.body.defaultPreset, '', 'a different profile must not inherit the choice');
@@ -341,9 +340,8 @@ test('a choice saved under the pre-rename state directory is still honoured', as
   rmSync(home, { recursive: true, force: true });
 });
 
-test('the current state directory wins over the legacy one', async () => {
+test('the newer legacy directory wins over the older one', async () => {
   const home = mkdtempSync(join(tmpdir(), 'dsh-experimental-auto-review-enhance-'));
-  const { mkdirSync } = await import('node:fs');
   mkdirSync(join(home, 'permission-auto'), { recursive: true });
   mkdirSync(join(home, 'experimental-auto-review-enhance'), { recursive: true });
   writeFileSync(join(home, 'permission-auto', 'web.json'), JSON.stringify({ defaultPreset: 'auto' }));
@@ -352,6 +350,32 @@ test('the current state directory wins over the legacy one', async () => {
   apply(ctx);
   const snapshot = await callRoute(routes[0], 'GET');
   assert.deepEqual(snapshot.body, { defaultPreset: '', reviewLanguage: 'en', reviewReasonToModel: false, autoAvailable: true });
+  rmSync(home, { recursive: true, force: true });
+});
+
+test('a pre-0.1.1 home state file is adopted into the profile directory', async () => {
+  const { ctx, routes, home, dir } = makeContext();
+  mkdirSync(join(home, 'experimental-auto-review-enhance'), { recursive: true });
+  writeFileSync(join(home, 'experimental-auto-review-enhance', 'web.json'), JSON.stringify({ defaultPreset: 'auto', reviewLanguage: 'zh' }));
+  apply(ctx);
+  const snapshot = await callRoute(routes[0], 'GET');
+  assert.equal(snapshot.body.defaultPreset, 'auto');
+  assert.equal(snapshot.body.reviewLanguage, 'zh');
+  // The home file moved into the profile directory; a second read agrees.
+  assert.equal(existsSync(join(home, 'experimental-auto-review-enhance', 'web.json')), false);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, '.auto-review-enhance.json'), 'utf8')), { defaultPreset: 'auto', reviewLanguage: 'zh' });
+  rmSync(home, { recursive: true, force: true });
+});
+
+test('the profile-directory file wins over a stale home file', async () => {
+  const { ctx, routes, home, dir } = makeContext();
+  writeFileSync(join(dir, '.auto-review-enhance.json'), JSON.stringify({ defaultPreset: '' }));
+  mkdirSync(join(home, 'experimental-auto-review-enhance'), { recursive: true });
+  writeFileSync(join(home, 'experimental-auto-review-enhance', 'web.json'), JSON.stringify({ defaultPreset: 'auto' }));
+  apply(ctx);
+  const snapshot = await callRoute(routes[0], 'GET');
+  assert.equal(snapshot.body.defaultPreset, '');
+  assert.equal(existsSync(join(home, 'experimental-auto-review-enhance', 'web.json')), true, 'the stale home file is left alone');
   rmSync(home, { recursive: true, force: true });
 });
 
@@ -424,11 +448,11 @@ test('English reviewer language leaves the Auto review policy byte-for-byte inta
 });
 
 test('changing the language preserves the stored Auto default', async () => {
-  const { ctx, routes, home } = makeContext();
+  const { ctx, routes, home, dir } = makeContext();
   apply(ctx);
   await callRoute(routes[0], 'POST', { defaultPreset: 'auto' });
   await callRoute(routes[0], 'POST', { reviewLanguage: 'zh' });
-  assert.deepEqual(JSON.parse(readFileSync(join(home, 'experimental-auto-review-enhance', 'web.json'), 'utf8')), {
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, '.auto-review-enhance.json'), 'utf8')), {
     defaultPreset: 'auto',
     reviewLanguage: 'zh',
   });
@@ -436,11 +460,11 @@ test('changing the language preserves the stored Auto default', async () => {
 });
 
 test('changing the Auto default preserves the stored reviewer language', async () => {
-  const { ctx, routes, home } = makeContext();
+  const { ctx, routes, home, dir } = makeContext();
   apply(ctx);
   await callRoute(routes[0], 'POST', { reviewLanguage: 'zh' });
   await callRoute(routes[0], 'POST', { defaultPreset: 'auto' });
-  assert.deepEqual(JSON.parse(readFileSync(join(home, 'experimental-auto-review-enhance', 'web.json'), 'utf8')), {
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, '.auto-review-enhance.json'), 'utf8')), {
     defaultPreset: 'auto',
     reviewLanguage: 'zh',
   });
