@@ -50,11 +50,12 @@ All three choices live in a small per-profile JSON file inside the profile
 directory, so they travel with the profile like other profile-scoped state:
 
 ```text
-$DSH_HOME/profiles/<profile>/.auto-review-enhance.json
+$DSH_HOME/profiles/<profile>/auto-review-enhance/settings.json
 ```
 
-Pre-0.1.1 files under `$DSH_HOME/experimental-auto-review-enhance/` (and the
-older `permission-auto/`) are moved into the profile directory on first read.
+Earlier locations — the 0.1.1 profile dotfile `.auto-review-enhance.json` and
+pre-0.1.1 files under `$DSH_HOME/experimental-auto-review-enhance/` (or the
+older `permission-auto/`) — are moved into the new location on first read.
 
 Nothing is written into the `permission` Config. The official
 `permission.defaultPreset` keeps its normal value, so the composition always
@@ -172,9 +173,9 @@ rm -rf ~/.dsh/experimental-auto-review-enhance
   option on and save; the reviewer always returns a reason for a reviewer
   `deny` unless its policy text leaves it optional.
 - **State file location.** The choice is stored per profile at
-  `$DSH_HOME/profiles/<profile>/.auto-review-enhance.json`. A pre-0.1.1 file
-  under `$DSH_HOME/experimental-auto-review-enhance/` or the old
-  `permission-auto/` directory is adopted (moved) on first read.
+  `$DSH_HOME/profiles/<profile>/auto-review-enhance/settings.json`. Earlier locations (the 0.1.1 profile dotfile, and pre-0.1.1 home
+  directories `experimental-auto-review-enhance/` / `permission-auto/`) are
+  adopted (moved) on first read.
 
 ## Verification
 

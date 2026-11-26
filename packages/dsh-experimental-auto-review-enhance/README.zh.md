@@ -38,11 +38,12 @@
 三项选择都保存在 profile 目录内按 profile 划分的文件中，随 profile 一起携带：
 
 ```text
-$DSH_HOME/profiles/<profile>/.auto-review-enhance.json
+$DSH_HOME/profiles/<profile>/auto-review-enhance/settings.json
 ```
 
-0.1.1 之前放在 `$DSH_HOME/experimental-auto-review-enhance/`（及更早的
-`permission-auto/`）的文件会在首次读取时自动搬入 profile 目录。
+更早的位置——0.1.1 的 profile 点文件 `.auto-review-enhance.json`、0.1.1 之前
+`$DSH_HOME/experimental-auto-review-enhance/`（及更早 `permission-auto/`）
+下的文件——会在首次读取时自动搬移到新位置。
 
 不会写入 `permission` Config；官方 `permission.defaultPreset` 始终保持正常值，
 所以组合永远能启动。
@@ -134,9 +135,9 @@ rm -rf ~/.dsh/experimental-auto-review-enhance
   `reason`（无理由的 `deny` 是合法的）、调用被取消，或结果先被其它插件拦下。打开选项
   并保存即可；只要审查器按策略给出理由就会被追加。
 - **状态文件位置。** 选择按 profile 保存在
-  `$DSH_HOME/profiles/<profile>/.auto-review-enhance.json`；0.1.1 之前
+  `$DSH_HOME/profiles/<profile>/auto-review-enhance/settings.json`；更早的位置（0.1.1 的 profile 点文件，及 0.1.1 之前
   `$DSH_HOME/experimental-auto-review-enhance/` 或旧包 `permission-auto/`
-  目录下的文件会在首次读取时自动搬移过来。
+  目录下的文件）会在首次读取时自动搬移过来。
 
 ## 验证
 

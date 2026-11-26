@@ -40,10 +40,10 @@
  *
  * The Auto/not-Auto choice, the optional reviewer language and the AI
  * visibility choice live in a small per-profile JSON file inside the profile
- * directory (`profiles/<name>/.auto-review-enhance.json`), so the choice is
- * profile-scoped configuration that travels with the profile. Pre-0.1.1 files
- * under `$DSH_HOME/experimental-auto-review-enhance/` are adopted on first
- * read. The official
+ * directory (`profiles/<name>/auto-review-enhance/settings.json`), so the
+ * choice is profile-scoped configuration that travels with the profile.
+ * Earlier locations (the 0.1.1 profile dotfile and pre-0.1.1 home directories)
+ * are adopted on first read. The official
  * `permission.defaultPreset` is never touched, so the composition always
  * boots and there is no second source of truth.
  *
@@ -211,12 +211,14 @@ function withReviewerReason(content, reason) {
 }
 
 /**
- * Profile-scoped configuration file, kept inside the profile directory like
- * the official `.plugin-manager/` state. It is user configuration, so it must
- * travel with the profile (and its config repository), not sit in the shared
- * harness home.
+ * Profile-scoped configuration file, kept inside the profile directory in a
+ * per-plugin subdirectory (`<profile dir>/auto-review-enhance/settings.json`,
+ * same shape as the gateway's `<profile dir>/gateway/settings.json`). It is
+ * user configuration, so it must travel with the profile (and its config
+ * repository), not sit in the shared harness home.
  */
-const STATE_FILENAME = '.auto-review-enhance.json';
+const STATE_SUBDIR = 'auto-review-enhance';
+const STATE_FILENAME = 'settings.json';
 
 /** Pre-0.1.1 home directories, newest first; a rename must not drop a saved choice. */
 const LEGACY_STATE_DIRS = ['experimental-auto-review-enhance', 'permission-auto', 'permission-auto-default'];
@@ -240,15 +242,20 @@ function stateHomeOf(ctx) {
  */
 function statePathOf(ctx) {
   const { dir } = stateHomeOf(ctx);
-  return dir === undefined ? null : join(dir, STATE_FILENAME);
+  return dir === undefined ? null : join(dir, STATE_SUBDIR, STATE_FILENAME);
 }
 
-/** Pre-0.1.1 home state paths, in newest-to-oldest order. */
+/** Earlier state paths, in newest-to-oldest order. */
 function legacyStatePathsOf(ctx) {
-  const { home, profile } = stateHomeOf(ctx);
-  return home === undefined
-    ? []
-    : LEGACY_STATE_DIRS.map((directory) => join(home, directory, `${profile}.json`));
+  const { dir, home, profile } = stateHomeOf(ctx);
+  const paths = [];
+  // 0.1.1 kept a dotfile directly in the profile directory.
+  if (dir !== undefined) paths.push(join(dir, '.auto-review-enhance.json'));
+  // Pre-0.1.1 kept per-profile files in home-level directories.
+  if (home !== undefined) {
+    for (const directory of LEGACY_STATE_DIRS) paths.push(join(home, directory, `${profile}.json`));
+  }
+  return paths;
 }
 
 /**
@@ -261,6 +268,7 @@ function adoptLegacyState(ctx, path) {
   const source = legacyStatePathsOf(ctx).find((candidate) => existsSync(candidate));
   if (source === undefined) return;
   try {
+    mkdirSync(dirname(path), { recursive: true });
     renameSync(source, path);
   } catch (error) {
     log(ctx, 'warn', `could not move ${source} into the profile directory (${describeError(error)}); reading it in place`);

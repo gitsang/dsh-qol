@@ -139,7 +139,7 @@ test('the component page enables the Auto default without touching Settings', as
     status: 200,
     body: { defaultPreset: 'auto', reviewLanguage: 'en', reviewReasonToModel: false, autoAvailable: true },
   });
-  assert.equal(JSON.parse(readFileSync(join(dir, '.auto-review-enhance.json'), 'utf8')).defaultPreset, 'auto');
+  assert.equal(JSON.parse(readFileSync(join(dir, 'auto-review-enhance', 'settings.json'), 'utf8')).defaultPreset, 'auto');
   rmSync(home, { recursive: true, force: true });
 });
 
@@ -171,7 +171,7 @@ test('the config endpoint validates every field and merges partial writes', asyn
     status: 200,
     body: { defaultPreset: '', reviewLanguage: 'zh', reviewReasonToModel: true, autoAvailable: true },
   });
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, '.auto-review-enhance.json'), 'utf8')), {
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'auto-review-enhance', 'settings.json'), 'utf8')), {
     defaultPreset: '',
     reviewLanguage: 'zh',
     reviewReasonToModel: true,
@@ -199,7 +199,7 @@ test('a stored Auto choice degrades to the real default when the integration dis
   presets.autoAdmit = false;
   const snapshot = await callRoute(routes[0], 'GET');
   assert.deepEqual(snapshot.body, { defaultPreset: 'auto', reviewLanguage: 'en', reviewReasonToModel: false, autoAvailable: false });
-  assert.equal(JSON.parse(readFileSync(join(dir, '.auto-review-enhance.json'), 'utf8')).defaultPreset, 'auto', 'the choice is remembered, not erased');
+  assert.equal(JSON.parse(readFileSync(join(dir, 'auto-review-enhance', 'settings.json'), 'utf8')).defaultPreset, 'auto', 'the choice is remembered, not erased');
   rmSync(home, { recursive: true, force: true });
 });
 
@@ -265,7 +265,8 @@ test('seeded sessions keep the preset they were left in', async () => {
 
 test('an unreadable state file falls back to stock behavior', async () => {
   const { ctx, routes, home, dir } = makeContext();
-  writeFileSync(join(dir, '.auto-review-enhance.json'), '{not json');
+  mkdirSync(join(dir, 'auto-review-enhance'), { recursive: true });
+  writeFileSync(join(dir, 'auto-review-enhance', 'settings.json'), '{not json');
   apply(ctx);
   const snapshot = await callRoute(routes[0], 'GET');
   assert.deepEqual(snapshot.body, { defaultPreset: '', reviewLanguage: 'en', reviewReasonToModel: false, autoAvailable: true });
@@ -316,7 +317,7 @@ test('state is scoped per profile', async () => {
   const web = makeContext({ home });
   apply(web.ctx);
   await callRoute(web.routes[0], 'POST', { defaultPreset: 'auto' });
-  assert.ok(existsSync(join(web.dir, '.auto-review-enhance.json')));
+  assert.ok(existsSync(join(web.dir, 'auto-review-enhance', 'settings.json')));
 
   const desktop = makeContext({ home, profileName: 'desktop' });
   apply(desktop.ctx);
@@ -353,6 +354,18 @@ test('the newer legacy directory wins over the older one', async () => {
   rmSync(home, { recursive: true, force: true });
 });
 
+test('the 0.1.1 profile dotfile is adopted into the subdirectory layout', async () => {
+  const { ctx, routes, home, dir } = makeContext();
+  writeFileSync(join(dir, '.auto-review-enhance.json'), JSON.stringify({ defaultPreset: 'auto', reviewLanguage: 'zh' }));
+  apply(ctx);
+  const snapshot = await callRoute(routes[0], 'GET');
+  assert.equal(snapshot.body.defaultPreset, 'auto');
+  assert.equal(snapshot.body.reviewLanguage, 'zh');
+  assert.equal(existsSync(join(dir, '.auto-review-enhance.json')), false);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'auto-review-enhance', 'settings.json'), 'utf8')), { defaultPreset: 'auto', reviewLanguage: 'zh' });
+  rmSync(home, { recursive: true, force: true });
+});
+
 test('a pre-0.1.1 home state file is adopted into the profile directory', async () => {
   const { ctx, routes, home, dir } = makeContext();
   mkdirSync(join(home, 'experimental-auto-review-enhance'), { recursive: true });
@@ -363,13 +376,14 @@ test('a pre-0.1.1 home state file is adopted into the profile directory', async 
   assert.equal(snapshot.body.reviewLanguage, 'zh');
   // The home file moved into the profile directory; a second read agrees.
   assert.equal(existsSync(join(home, 'experimental-auto-review-enhance', 'web.json')), false);
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, '.auto-review-enhance.json'), 'utf8')), { defaultPreset: 'auto', reviewLanguage: 'zh' });
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'auto-review-enhance', 'settings.json'), 'utf8')), { defaultPreset: 'auto', reviewLanguage: 'zh' });
   rmSync(home, { recursive: true, force: true });
 });
 
 test('the profile-directory file wins over a stale home file', async () => {
   const { ctx, routes, home, dir } = makeContext();
-  writeFileSync(join(dir, '.auto-review-enhance.json'), JSON.stringify({ defaultPreset: '' }));
+  mkdirSync(join(dir, 'auto-review-enhance'), { recursive: true });
+  writeFileSync(join(dir, 'auto-review-enhance', 'settings.json'), JSON.stringify({ defaultPreset: '' }));
   mkdirSync(join(home, 'experimental-auto-review-enhance'), { recursive: true });
   writeFileSync(join(home, 'experimental-auto-review-enhance', 'web.json'), JSON.stringify({ defaultPreset: 'auto' }));
   apply(ctx);
@@ -452,7 +466,7 @@ test('changing the language preserves the stored Auto default', async () => {
   apply(ctx);
   await callRoute(routes[0], 'POST', { defaultPreset: 'auto' });
   await callRoute(routes[0], 'POST', { reviewLanguage: 'zh' });
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, '.auto-review-enhance.json'), 'utf8')), {
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'auto-review-enhance', 'settings.json'), 'utf8')), {
     defaultPreset: 'auto',
     reviewLanguage: 'zh',
   });
@@ -464,7 +478,7 @@ test('changing the Auto default preserves the stored reviewer language', async (
   apply(ctx);
   await callRoute(routes[0], 'POST', { reviewLanguage: 'zh' });
   await callRoute(routes[0], 'POST', { defaultPreset: 'auto' });
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, '.auto-review-enhance.json'), 'utf8')), {
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'auto-review-enhance', 'settings.json'), 'utf8')), {
     defaultPreset: 'auto',
     reviewLanguage: 'zh',
   });
