@@ -45,16 +45,23 @@ the UI does not relabel a client clock as "prefill" before that exists.
 
 ## Visual parity
 
-This package replaces the shipped `stats` cell of `conversation.composer.dock`
-(registering the same id at `priority: -1`). It deliberately reuses:
+This package replaces BOTH shipped cells of `conversation.composer.dock` —
+`activity` (order 0) and `usage` (order 1) — by registering the same ids at the
+same orders at an explicit `priority: -1`. A fresh id would render an
+additional statusline beside the shipped one instead of replacing it. The
+negative priority shadows the shipped priority-0 cells on a static
+(profile-bundle) load — since dsh 0.2.1-rc.4 the slot registry rejects a
+duplicate id+priority, which would fail ui-chat and the whole web boot — while
+dynamic loads still receive a winning shadowing priority automatically. It
+deliberately reuses:
 
 - the shipped `IconGaugeOutlineRegular` and `IconDatabaseOutlineRegular` icons;
 - the shipped `useAnchoredPosition` and `useDismissOnOutsidePointer` primitives;
 - field-for-field CSS values from `StatsPills.module.css` and
   `stat-dialog.module.css` (pill padding/gap/radius/colors, 12px/20px strip
   type, 300–440px panel, 16px panel padding, elevation, hover and focus states);
-- the same `data-composer-stats` hook, so `dsh-mobile`'s existing compact rules
-  continue to apply.
+- the same `data-composer-stat` hooks (`activity` / `usage`) and dialog detail
+  hooks, so `dsh-mobile`'s existing compact rules continue to apply.
 
 Pill boxes and computed styles were compared in a real page against the stock
 component: desktop and 390px mobile produce the same 22px row, the same pill
@@ -109,11 +116,13 @@ buckets, the shipped cache-hit formatting, and the slot registration.
 - Timing requires `@deepseek-ai/dsh-session-stats` (`sessionStats`); token
   accounting requires `@deepseek-ai/dsh-token-meter` (`tokenUsage`). Both ship
   with the Web profile.
-- The replacement couples to the shipped slot id `stats` in
-  `conversation.composer.dock`. If a future release renames it, this package
-  becomes an additional pill instead of a replacement; the dialogs still work.
-- The shipped **compact / detailed** performance preference is not read by this
-  replacement, so the two detailed pills are always rendered when data exists.
+- The replacement couples to the shipped slot ids `activity` and `usage` in
+  `conversation.composer.dock`. If a future release renames them, this package
+  becomes additional pills instead of a replacement; the dialogs still work.
+- The shipped **compact / detailed** performance preference is read from the
+  accepted `ui-chat` settings value through `configForms`, so Compact keeps
+  only the speed and cache-hit readings, like the stock pills. Without the
+  settings domain the default (`detailed`) applies.
 - All visible copy is registered in the `statusline` locale namespace
   (`zh` and `en`).
 

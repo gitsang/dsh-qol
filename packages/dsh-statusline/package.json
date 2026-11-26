@@ -1,6 +1,6 @@
 {
   "name": "@gitsang/dsh-statusline",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A DSH statusline that keeps the shipped statistics pills and splits model time into first-token wait and decode.",
   "license": "MIT",
   "type": "module",

@@ -1,19 +1,28 @@
 /**
  * Browser half of dsh-statusline.
  *
- * The shipped composer statistics (`StatsPills`, slot id `stats`) renders two
- * pills: a gauge pill for turn/step counts plus throughput, and a database
- * pill for token usage plus cache hit. Its detail dialog is closed, though:
- * "模型用时" is one total and there is no row-extension seam inside it.
+ * The shipped composer statistics are TWO `conversation.composer.dock` list
+ * cells registered by ui-chat: `activity` (order 0, turn/step counts plus
+ * throughput) and `usage` (order 1, token total plus cache hit). The time
+ * dialog is closed, though: "模型用时" is one total and there is no
+ * row-extension seam inside it.
  *
  * A list slot keeps the first entry per id in ascending priority order, so this
- * package registers the same id at priority -1 and supplies a replacement that
- * keeps the shipped markup and CSS values, and uses the shipped primitives
+ * package registers replacements for BOTH shipped ids and keeps the shipped
+ * markup and CSS values, using the shipped primitives
  * (`IconGaugeOutlineRegular`, `IconDatabaseOutlineRegular`,
  * `useAnchoredPosition`, `useDismissOnOutsidePointer`) for the same icons and
- * placement behavior. The one intentional difference is the model-time rows:
- * the time dialog splits the total into first-token wait, decode, the
- * unattributed remainder, plus the original average-TTFT and TPS rows.
+ * placement behavior. Registering a fresh id would ADD a third cell instead of
+ * replacing one, which is exactly the doubled statusline bug this layout
+ * avoids. An explicit negative `priority` shadows the shipped priority-0
+ * cells: dynamic loads get a winning priority assigned automatically (the
+ * runner overwrites any explicit `priority` on non-chain slots), but a
+ * profile-bundle (static) load keeps priority 0, and since dsh 0.2.1-rc.4 the
+ * slot registry throws on a duplicate id+priority — which killed ui-chat's
+ * activation and the whole web boot. A negative value wins under both load
+ * paths. The one intentional difference is the
+ * model-time rows: the time dialog splits the total into first-token wait,
+ * decode, plus the original tool-time, average-TTFT and TPS rows.
  *
  * Every number is a read of an existing session projection. No Host code, log
  * replay, or provider internals are needed:
@@ -96,12 +105,11 @@ window.__ModuleLoader__.load({
     const CSS_ID = '@gitsang/dsh-statusline/Statusline.css'
     // Field-for-field copy of the shipped StatsPills.module.css and
     // stat-dialog.module.css values, under this package's class prefix. The
-    // `_pill` / `_root` / `_label` suffixes also keep dsh-mobile's existing
-    // `[data-composer-stats] [class*="_pill"]` compatibility rules working.
+    // `_pill` / `_anchor` / `_label` suffixes also keep dsh-mobile's existing
+    // `[data-composer-stat] [class*="_pill"]` compatibility rules working.
     const CSS = [
-      '.dshStatusline_root{box-sizing:border-box;min-width:0;max-width:100%;font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px));justify-content:center;gap:12px;display:flex}',
-      '.dshStatusline_anchor{min-width:0;display:inline-flex}',
-      '.dshStatusline_pill{box-sizing:border-box;corner-shape:round;max-width:100%;color:var(--dsw-alias-label-tertiary);font:inherit;font-variant-numeric:tabular-nums;line-height:inherit;white-space:nowrap;background:0 0;border:none;border-radius:999px;align-items:center;gap:6px;padding:1px 8px;display:inline-flex}',
+      '.dshStatusline_anchor{min-width:0;font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px));display:inline-flex}',
+      '.dshStatusline_pill{box-sizing:border-box;border-radius:var(--dsw-radius-sm);max-width:100%;color:var(--dsw-alias-label-tertiary);font:inherit;font-variant-numeric:tabular-nums;line-height:inherit;white-space:nowrap;background:0 0;border:none;align-items:center;gap:6px;padding:1px 8px;display:inline-flex}',
       '.dshStatusline_pill svg{flex:none;width:14px;height:14px}',
       'button.dshStatusline_pill{cursor:pointer}',
       'button.dshStatusline_pill:hover,button.dshStatusline_pill[aria-expanded="true"]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}',
@@ -356,7 +364,7 @@ window.__ModuleLoader__.load({
     }
 
     /** The shared dialog shell: title, rule, and the rows. */
-    function StatPanel({ panelRef, pos, title, icon, titleValue, rows }) {
+    function StatPanel({ panelRef, pos, title, icon, titleValue, rows, detailsHook }) {
       return React.createElement(
         'div',
         {
@@ -380,21 +388,33 @@ window.__ModuleLoader__.load({
         React.createElement('div', { className: 'dshStatusline_titleRule', 'aria-hidden': true }),
         React.createElement(
           'dl',
-          { className: 'dshStatusline_details' },
+          { className: 'dshStatusline_details', [detailsHook]: true },
           rows.map((row) => React.createElement(DetailRow, { key: row.key, label: row.label, value: row.value })),
         ),
       )
     }
 
+    /** A static reading: no dialog rows, or the Compact performance mode. */
+    function PlainPill({ stat, icon, label }) {
+      return React.createElement(
+        'span',
+        { className: 'dshStatusline_anchor', 'data-composer-stat': stat },
+        React.createElement('span', { className: 'dshStatusline_pill' }, React.createElement(icon), React.createElement('span', { className: 'dshStatusline_label' }, label)),
+      )
+    }
+
     /**
-     * Gauge pill: counts plus throughput, mirroring the shipped TimePill. The
-     * split itself lives in the dialog so the collapsed strip stays identical
-     * to the stock one.
+     * Gauge pill replacing the shipped `activity` cell: counts plus throughput.
+     * The split itself lives in the dialog so the collapsed strip stays
+     * identical to the stock one. Compact mode keeps only the speed reading,
+     * exactly like the shipped ActivityPill.
      */
-    function TimePill({ metrics, t }) {
+    function ActivityPill({ metrics, compact, t }) {
       const { open, setOpen, rootRef, panelRef, pos } = useStatDialog()
       const counts = t('stats.counts', { turns: metrics.turns, steps: metrics.steps })
       const tps = metrics.tps !== null ? t('message.tokensPerSecond', { tps: formatTokensPerSecond(metrics.tps) }) : null
+      if (compact) return tps === null ? null : React.createElement(PlainPill, { stat: 'activity', icon: IconGaugeOutlineRegular, label: tps })
+      if (metrics.steps === 0) return null
       const label = React.createElement(
         'span',
         { className: 'dshStatusline_label' },
@@ -406,11 +426,7 @@ window.__ModuleLoader__.load({
       const hasTiming = metrics.llmMs > 0 || metrics.toolMs > 0 || metrics.ttftSteps > 0 || metrics.decodeMs > 0
 
       if (!hasTiming) {
-        return React.createElement(
-          'span',
-          { className: 'dshStatusline_anchor' },
-          React.createElement('span', { className: 'dshStatusline_pill' }, React.createElement(IconGaugeOutlineRegular), label),
-        )
+        return React.createElement(PlainPill, { stat: 'activity', icon: IconGaugeOutlineRegular, label })
       }
 
       const rows = []
@@ -423,7 +439,7 @@ window.__ModuleLoader__.load({
 
       return React.createElement(
         'span',
-        { ref: rootRef, className: 'dshStatusline_anchor' },
+        { ref: rootRef, className: 'dshStatusline_anchor', 'data-composer-stat': 'activity' },
         React.createElement(
           'button',
           {
@@ -448,6 +464,7 @@ window.__ModuleLoader__.load({
                 icon: IconGaugeOutlineRegular,
                 titleValue: null,
                 rows,
+                detailsHook: 'data-session-stats-details',
               }),
               document.body,
             )
@@ -456,14 +473,17 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * Database pill: total tokens plus cache hit, with the shipped usage
-     * breakdown dialog.
+     * Database pill replacing the shipped `usage` cell: total tokens plus
+     * cache hit, with the shipped usage breakdown dialog. Compact mode keeps
+     * only the cache-hit reading, exactly like the shipped UsagePill.
      */
-    function UsagePill({ metrics, t }) {
+    function UsagePill({ metrics, compact, t }) {
       const { open, setOpen, rootRef, panelRef, pos } = useStatDialog()
       const cacheHit = formatCacheHitPercent(metrics.cacheReadTokens, metrics.billedInputTokens)
-      const totalText = t('message.turnUsage.count', { count: formatTokens(metrics.totalTokens, t) })
       const cacheHitText = cacheHit !== null ? t('stats.cacheHit', { percent: cacheHit }) : null
+      if (metrics.totalTokens === 0) return null
+      if (compact) return cacheHitText === null ? null : React.createElement(PlainPill, { stat: 'usage', icon: IconDatabaseOutlineRegular, label: cacheHitText })
+      const totalText = t('message.turnUsage.count', { count: formatTokens(metrics.totalTokens, t) })
       const exactTotal = t('message.turnUsage.count', { count: formatExactTokens(metrics.totalTokens, t) })
       const exact = (value) => t('message.turnUsage.count', { count: formatExactTokens(value, t) })
       const rows = []
@@ -475,7 +495,7 @@ window.__ModuleLoader__.load({
 
       return React.createElement(
         'span',
-        { ref: rootRef, className: 'dshStatusline_anchor' },
+        { ref: rootRef, className: 'dshStatusline_anchor', 'data-composer-stat': 'usage' },
         React.createElement(
           'button',
           {
@@ -507,6 +527,7 @@ window.__ModuleLoader__.load({
                 icon: IconDatabaseOutlineRegular,
                 titleValue: exactTotal,
                 rows,
+                detailsHook: 'data-session-stats-usage',
               }),
               document.body,
             )
@@ -515,21 +536,66 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * Composer statusline. Replaces the shipped `stats` cell with the same two
-     * pills the stock component renders, reading only Host-computed session
-     * projections so paging and compaction never change the figures.
+     * Replacement for the shipped `activity` cell. Reads only Host-computed
+     * session projections so paging and compaction never change the figures.
      */
-    function Statusline({ useProjection, t }) {
-      const stats = useProjection('sessionStats')
-      const usage = useProjection('tokenUsage')
-      const metrics = deriveMetrics(stats, usage)
-      if (!metrics.visible) return null
-      return React.createElement(
-        'div',
-        { className: 'dshStatusline_root', 'data-composer-stats': true },
-        metrics.steps > 0 ? React.createElement(TimePill, { metrics, t }) : null,
-        metrics.totalTokens > 0 ? React.createElement(UsagePill, { metrics, t }) : null,
-      )
+    function ActivityCell({ useProjection, usePerformanceUsage, t }) {
+      const mode = usePerformanceUsage((value) => value)
+      const metrics = deriveMetrics(useProjection('sessionStats'), undefined)
+      return React.createElement(ActivityPill, { metrics, compact: mode === 'compact', t })
+    }
+
+    /** Replacement for the shipped `usage` cell. */
+    function UsageCell({ useProjection, usePerformanceUsage, t }) {
+      const mode = usePerformanceUsage((value) => value)
+      const metrics = deriveMetrics(undefined, useProjection('tokenUsage'))
+      return React.createElement(UsagePill, { metrics, compact: mode === 'compact', t })
+    }
+
+    /** The settings namespace ui-chat persists the performance preference in. */
+    const CHAT_SETTINGS_NAMESPACE = 'ui-chat'
+    /** Shipped default when the accepted value is not (yet) available. */
+    const DEFAULT_PERFORMANCE_USAGE = 'detailed'
+
+    /**
+     * Read the shipped compact/detailed performance preference through the same
+     * settings form ui-chat itself uses (`configForms.get('ui-chat')`). The
+     * shipped pills receive a live in-memory store owned by ui-chat, which a
+     * dynamic plugin cannot reach; the settings mirror is the shared durable
+     * source that store reconciles with, so reading it shows the same accepted
+     * value. Falls back to `detailed` while settings are still loading or when
+     * the settings domain is not composed.
+     * @param {object} ctx - plugin context with configForms injected.
+     * @returns {{ getSnapshot: () => string, subscribe: (fn: () => void) => () => void }} mode source.
+     */
+    function performanceUsageSource(ctx) {
+      const forms = ctx.get('configForms')
+      if (forms === undefined || forms === null) {
+        return { getSnapshot: () => DEFAULT_PERFORMANCE_USAGE, subscribe: () => () => {} }
+      }
+      const form = forms.get(CHAT_SETTINGS_NAMESPACE)
+      const read = () => {
+        const value = form.getSnapshot().value?.performanceUsage
+        return value === 'compact' ? 'compact' : DEFAULT_PERFORMANCE_USAGE
+      }
+      let cached = read()
+      const listeners = new Set()
+      const unsubscribe = form.subscribe(() => {
+        const next = read()
+        if (next === cached) return
+        cached = next
+        for (const listener of listeners) listener()
+      })
+      ctx.effect(() => unsubscribe, 'statusline: performance preference watch')
+      return {
+        getSnapshot: () => cached,
+        subscribe: (listener) => {
+          listeners.add(listener)
+          return () => {
+            listeners.delete(listener)
+          }
+        },
+      }
     }
 
     const inject = ['slots', 'locale']
@@ -537,25 +603,48 @@ window.__ModuleLoader__.load({
     function apply(ctx) {
       ctx.effect(installStyles, 'statusline: styles')
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'statusline: dictionaries')
-      ctx.slots.inject('conversation.composer.dock', () =>
-        ctx.slots.register(
+      const performanceUsage = performanceUsageSource(ctx)
+      // Same inject face shape as the shipped stat pills.
+      const statPillInject = () => ({ hooks: { performanceUsage } })
+      ctx.slots.inject('conversation.composer.dock', function* () {
+        // Same ids AND orders as the two shipped cells: each registration
+        // enters that cell and shadows it. A fresh id would render an extra
+        // statusline beside the shipped one. The explicit negative priority
+        // beats the shipped priority-0 cells on a static (profile-bundle)
+        // load, where the registry rejects a duplicate id+priority outright;
+        // on a dynamic load the runner assigns its own winning priority.
+        yield ctx.slots.register(
           {
             name: 'conversation.composer.dock',
-            id: 'stats',
+            id: 'activity',
             order: 0,
-            locale: NS,
-            // Same id as the shipped statistics cell; a lower priority wins it.
             priority: -1,
+            locale: NS,
+            inject: statPillInject,
           },
-          Statusline,
-        ),
-      )
+          ActivityCell,
+        )
+        yield ctx.slots.register(
+          {
+            name: 'conversation.composer.dock',
+            id: 'usage',
+            order: 1,
+            priority: -1,
+            locale: NS,
+            inject: statPillInject,
+          },
+          UsageCell,
+        )
+      })
     }
 
     exports.apply = apply
     exports.inject = inject
     exports.__test = {
-      Statusline,
+      ActivityCell,
+      UsageCell,
+      ActivityPill,
+      UsagePill,
       deriveMetrics,
       formatDuration,
       formatTokens,

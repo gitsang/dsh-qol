@@ -127,9 +127,13 @@ test('display helpers follow the shipped compact wording', () => {
   assert.equal(formatTokensPerSecond(38.2), '38')
 })
 
-test('apply registers both locale dictionaries and shadows the shipped stats cell', () => {
+test('apply registers both locale dictionaries and shadows BOTH shipped dock cells', () => {
   const events = []
   const ctx = {
+    get(name) {
+      assert.equal(name, 'configForms')
+      return undefined
+    },
     effect(fn) {
       const dispose = fn()
       events.push(['effect', typeof dispose])
@@ -144,7 +148,8 @@ test('apply registers both locale dictionaries and shadows the shipped stats cel
     slots: {
       inject(name, register) {
         events.push(['inject', name])
-        register()
+        // The real inject face iterates the returned generator.
+        for (const dispose of register()) events.push(['dispose', typeof dispose])
       },
       register(options) {
         events.push(['register', options])
@@ -156,9 +161,74 @@ test('apply registers both locale dictionaries and shadows the shipped stats cel
   const locale = events.find((event) => event[0] === 'locale')
   assert.deepEqual(locale, ['locale', 'statusline', ['en', 'zh']])
   assert.deepEqual(events.find((event) => event[0] === 'inject'), ['inject', 'conversation.composer.dock'])
-  const registration = events.find((event) => event[0] === 'register')
-  assert.equal(registration[1].name, 'conversation.composer.dock')
-  assert.equal(registration[1].id, 'stats')
-  assert.equal(registration[1].priority, -1)
-  assert.equal(registration[1].locale, 'statusline')
+  const registrations = events.filter((event) => event[0] === 'register').map((event) => event[1])
+  assert.equal(registrations.length, 2)
+  assert.deepEqual(
+    registrations.map((options) => [options.id, options.order]),
+    [
+      ['activity', 0],
+      ['usage', 1],
+    ],
+  )
+  for (const options of registrations) {
+    assert.equal(options.name, 'conversation.composer.dock')
+    assert.equal(options.locale, 'statusline')
+    // An explicit negative priority shadows the shipped priority-0 cells on
+    // a static (profile-bundle) load; the runner reassigns it on dynamic loads.
+    assert.equal(options.priority, -1)
+    const face = options.inject()
+    const source = face.hooks.performanceUsage
+    assert.equal(typeof source.getSnapshot, 'function')
+    assert.equal(typeof source.subscribe, 'function')
+    // No settings domain composed: the shipped default applies.
+    assert.equal(source.getSnapshot(), 'detailed')
+  }
+})
+
+test('the performance preference source follows the accepted ui-chat settings value', () => {
+  const registrations = []
+  let snapshot = { value: { performanceUsage: 'compact' } }
+  const listeners = new Set()
+  const form = {
+    getSnapshot: () => snapshot,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  }
+  let watchDispose
+  const ctx = {
+    get: () => ({ get: () => form }),
+    effect(fn) {
+      watchDispose = fn()
+      return watchDispose
+    },
+    locale: { register: () => () => {} },
+    slots: {
+      inject(_name, register) {
+        for (const dispose of register()) void dispose
+      },
+      register(options) {
+        registrations.push(options)
+        return () => {}
+      },
+    },
+  }
+  client.apply(ctx)
+  const source = registrations[0].inject().hooks.performanceUsage
+  assert.equal(source.getSnapshot(), 'compact')
+  let notified = 0
+  const unsubscribe = source.subscribe(() => {
+    notified += 1
+  })
+  snapshot = { value: { performanceUsage: 'detailed' } }
+  for (const listener of listeners) listener()
+  assert.equal(source.getSnapshot(), 'detailed')
+  assert.equal(notified, 1)
+  // Same value again: no spurious notification.
+  for (const listener of listeners) listener()
+  assert.equal(notified, 1)
+  unsubscribe()
+  watchDispose()
+  assert.equal(listeners.size, 0)
 })
