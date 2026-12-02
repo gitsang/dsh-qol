@@ -24,3 +24,6 @@
 
     - id: session-tree
       name: '@gitsang/dsh-session-tree'
+
+    - id: mobile
+      name: '@gitsang/dsh-mobile'

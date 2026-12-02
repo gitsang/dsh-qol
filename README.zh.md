@@ -21,6 +21,7 @@ dsh plugin --profile web add @gitsang/dsh-qol
 | `@gitsang/dsh-sidebar-terminal-enhance`         | 设置右侧终端的字体族、字号、行高，以及浅色/深色/跟随外观的主体色。           |                                                                                       |
 | `@gitsang/dsh-statusline`                       | 状态栏展示更详细的会话统计数据。                                             |                                                                                       |
 | `@gitsang/dsh-session-tree`                     | 新增「轨迹树」标签页，并可从任意持久事件分叉，编辑旧消息后从该步之前分叉。   | ![轨迹树：git graph 风格的分支泳道](docs/dsh-session-tree-trajectory-branch-tree.png) |
+| `@gitsang/dsh-mobile`                           | 窄触屏下原生左右侧边栏改为悬浮抽屉，另含大 JSON 响应的 brotli/gzip 透明压缩。 |                                                                                       |
 
 组件特殊说明：
 

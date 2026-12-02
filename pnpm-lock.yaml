@@ -17,6 +17,9 @@ importers:
       '@gitsang/dsh-experimental-auto-review-enhance':
         specifier: workspace:^
         version: link:packages/dsh-experimental-auto-review-enhance
+      '@gitsang/dsh-mobile':
+        specifier: workspace:^
+        version: link:packages/dsh-mobile
       '@gitsang/dsh-no-preview-notice':
         specifier: workspace:^
         version: link:packages/dsh-no-preview-notice
@@ -50,6 +53,12 @@ importers:
       react:
         specifier: ^18.2.0
         version: 18.3.1
+
+  packages/dsh-mobile:
+    dependencies:
+      '@deepseek-ai/cordis':
+        specifier: ~4.0.4
+        version: 4.0.5
 
   packages/dsh-no-preview-notice:
     dependencies:

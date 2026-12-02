@@ -21,6 +21,7 @@ Each component can be toggled on or off individually from its plugin configurati
 | `@gitsang/dsh-sidebar-terminal-enhance`         | Sets the sidebar terminal's font family, size and line height, and its light/dark/follow-appearance palette.                               |                                                                                                  |
 | `@gitsang/dsh-statusline`                       | Shows more detailed session statistics in the status line.                                                                                 |                                                                                                  |
 | `@gitsang/dsh-session-tree`                     | Adds a Trajectory Tree tab, forks from any durable event, and branches before that step after an old message is edited.                    | ![Trajectory Tree with git-style branch lanes](docs/dsh-session-tree-trajectory-branch-tree.png) |
+| `@gitsang/dsh-mobile`                           | Floating overlay drawers for the native sidebars on narrow touch screens, plus transparent brotli/gzip compression for large JSON responses. |                                                                                                  |
 
 Component notes:
 

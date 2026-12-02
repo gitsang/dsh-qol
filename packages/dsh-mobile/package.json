@@ -1,0 +1,52 @@
+{
+  "name": "@gitsang/dsh-mobile",
+  "version": "0.1.0",
+  "description": "Minimal mobile adaptation for the DSH web UI: overlay drawers for the native left/right sidebars on narrow touch screens, plus transparent brotli/gzip compression for large JSON responses.",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./client": "./src/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "README.zh.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gitsang/dsh-qol.git",
+    "directory": "packages/dsh-mobile"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-plugin",
+    "mobile",
+    "drawer",
+    "sidebar",
+    "compression",
+    "brotli"
+  ],
+  "dsh": {
+    "client": {
+      "platform": "web"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.0.4"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "homepage": "https://github.com/gitsang/dsh-qol/tree/main/packages/dsh-mobile#readme",
+  "bugs": {
+    "url": "https://github.com/gitsang/dsh-qol/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
