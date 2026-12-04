@@ -58,16 +58,30 @@ window.__ModuleLoader__.load({
     grid-column: 1 / -1;
     grid-row: 1;
   }
-  /* Left sidebar: floating drawer, width = the frame's solved track. */
+  /* Left sidebar: floating drawer. Expanded width = the frame's solved
+     track; collapsed it stays visible as the native 56px icon rail, exactly
+     like the web layout, so the expand toggle is always reachable. */
   [data-dsh-mobile-frame] > [class*="sidebarCol"] {
     position: absolute;
     top: 0;
     bottom: 0;
     left: 0;
-    width: var(--dsh-mobile-left-w, 0px);
+    width: var(--dsh-mobile-left-w, 56px);
     z-index: 31;
     border-right: none;
+  }
+  /* Shadow only while expanded over the conversation; the rail keeps the
+     native border instead. */
+  [data-dsh-mobile-frame]:not([data-sidebar-collapsed]) > [class*="sidebarCol"] {
     box-shadow: 4px 0 24px rgb(0 0 0 / 0.25);
+  }
+  [data-dsh-mobile-frame][data-sidebar-collapsed] > [class*="sidebarCol"] {
+    border-right: 0.5px solid var(--dsw-alias-border-l3);
+    box-shadow: none;
+  }
+  /* The conversation keeps room for the collapsed rail, like the web. */
+  [data-dsh-mobile-frame][data-sidebar-collapsed] > [class*="centerCol"] {
+    margin-left: var(--dsh-mobile-left-w, 56px);
   }
   /* Right column: full-frame click-through layer; the shipped panel keeps
      its own absolute right-edge anchoring, width, and slide transition.
@@ -103,8 +117,12 @@ window.__ModuleLoader__.load({
      * snapshots by cloning subtrees, and a detached clone must never win.
      */
     const findFrame = () => [...document.querySelectorAll('[class*="frame"]')].find((el) => el.isConnected && el.style.gridTemplateColumns !== '') ?? null
-    /** The left drawer width: 0 while collapsed, else the frame's solved track. */
-    const leftWidth = (frame) => frame.hasAttribute('data-sidebar-collapsed') ? 0 : parseFloat(frame.style.gridTemplateColumns) || 0
+    /**
+     * The left column width: the frame's solved track in BOTH states — the
+     * full drawer width while expanded, the native 56px icon rail while
+     * collapsed (the rail stays visible so the expand toggle is reachable).
+     */
+    const leftWidth = (frame) => parseFloat(frame.style.gridTemplateColumns) || 0
     /** @param {Element|null} frame @returns {Element|null} the expanded right panel, if any. */
     const rightPanel = (frame) => frame?.querySelector('[data-sidebar-right-panel][data-sidebar-right-open]') ?? null
 
@@ -149,7 +167,8 @@ window.__ModuleLoader__.load({
           frame.setAttribute('data-dsh-mobile-frame', '')
           const track = leftWidth(frame)
           frame.style.setProperty('--dsh-mobile-left-w', `${track}px`)
-          if (track > 0 || rightPanel(frame) !== null) {
+          const expanded = !frame.hasAttribute('data-sidebar-collapsed')
+          if (expanded || rightPanel(frame) !== null) {
             if (backdrop.parentNode !== frame) frame.appendChild(backdrop)
           } else {
             backdrop.remove()
@@ -162,7 +181,7 @@ window.__ModuleLoader__.load({
           const panel = rightPanel(frame)
           if (panel !== null) {
             panel.querySelector('[data-sidebar-right-toggle]')?.click()
-          } else if (leftWidth(frame) > 0) {
+          } else if (!frame.hasAttribute('data-sidebar-collapsed')) {
             ctx.layout.toggleSidebar()
           }
         }
