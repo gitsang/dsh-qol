@@ -46,9 +46,17 @@ window.__ModuleLoader__.load({
 
     const CSS = `
 @media ${SCOPE} {
-  /* Center always spans the frame; the solved track widths ride variables. */
+  /* Single full-width track: both drawer columns are absolutely positioned,
+     so the center is the ONLY in-flow column and must own the whole frame.
+     (Keeping three tracks would auto-place the center into the first 0px
+     track once the sidebars leave the flow.) */
   [data-dsh-mobile-frame] {
-    grid-template-columns: 0 minmax(0, 1fr) 0 !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  /* Belt and braces: pin the center to the full track regardless of flow. */
+  [data-dsh-mobile-frame] > [class*="centerCol"] {
+    grid-column: 1 / -1;
+    grid-row: 1;
   }
   /* Left sidebar: floating drawer, width = the frame's solved track. */
   [data-dsh-mobile-frame] > [class*="sidebarCol"] {

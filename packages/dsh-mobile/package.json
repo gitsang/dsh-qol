@@ -1,6 +1,6 @@
 {
   "name": "@gitsang/dsh-mobile",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Minimal mobile adaptation for the DSH web UI: overlay drawers for the native left/right sidebars on narrow touch screens, plus transparent brotli/gzip compression for large JSON responses.",
   "license": "MIT",
   "type": "module",
