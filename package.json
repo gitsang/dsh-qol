@@ -1,6 +1,6 @@
 {
   "name": "@gitsang/dsh-qol",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "A quality-of-life bundle for DeepSeek Harness: Enter-key swap, statusline, onboarding skip, Auto review default, terminal reset, sidebar terminal font/palette, inline Session branch graphs in Trajectory, and user-started interactive script cards (OTP/MFA without agent latency).",
   "license": "MIT",
   "type": "module",
