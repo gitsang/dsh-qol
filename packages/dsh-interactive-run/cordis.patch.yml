@@ -1,0 +1,8 @@
+# @gitsang/dsh-interactive-run standalone bundle patch.
+#
+# Mounts the host service + tool row; the browser half is discovered from the
+# package's dsh.client declaration. When installed through the @gitsang/dsh-qol
+# bundle, that bundle's own row provides the same mount instead.
+- insert:
+    - id: interactive-run
+      name: '@gitsang/dsh-interactive-run'

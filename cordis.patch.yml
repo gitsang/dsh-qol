@@ -27,3 +27,6 @@
 
     - id: mobile
       name: '@gitsang/dsh-mobile'
+
+    - id: interactive-run
+      name: '@gitsang/dsh-interactive-run'
