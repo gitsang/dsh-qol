@@ -37,8 +37,12 @@ export const inject = ['tools', 'subprocess', 'sessions', 'workingDirectory']
 /** Same wire namespace the browser half mounts. */
 export const NAMESPACE = 'interactiveRun'
 
-/** How long a parked call waits for the user to press Start. */
-const START_TIMEOUT_MS = 30 * 60 * 1000
+/**
+ * A parked call waits for the user to press Start with NO deadline: the user
+ * may come back hours later, and an expired card would be exactly the failure
+ * this tool exists to prevent. The wait ends only on Start, Cancel, or the
+ * agent's own cancellation.
+ */
 /** Overall cap for one started run before it is terminated. */
 const RUN_TIMEOUT_MS = 60 * 60 * 1000
 /** Settled records stay replayable for late/reconnecting cards this long. */
@@ -579,6 +583,10 @@ async function driveRun(ctx, service, run, signal) {
 
 /**
  * Wait for the user's Start/Cancel decision on a parked run.
+ *
+ * There is no deadline: a card parked overnight still works. The promise
+ * settles on Start, on Cancel, or when the tool call's own signal aborts
+ * (agent turn cancelled / plugin unloaded) — the caller owns that lifetime.
  * @param {RunRecord} run - parked record.
  * @param {AbortSignal} signal - tool-call cancellation.
  * @returns {Promise<{action: string, reason?: string}>} decision.
@@ -589,13 +597,11 @@ function awaitStart(run, signal) {
     const finish = (decision) => {
       if (settled) return
       settled = true
-      clearTimeout(timer)
       signal.removeEventListener('abort', onAbort)
       run.startResolve = undefined
       resolve(decision)
     }
     const onAbort = () => finish({ action: 'cancel', reason: 'agent call aborted' })
-    const timer = setTimeout(() => finish({ action: 'timeout' }), START_TIMEOUT_MS)
     run.startResolve = finish
     if (signal.aborted) onAbort()
     else signal.addEventListener('abort', onAbort, { once: true })
@@ -674,14 +680,6 @@ export function apply(ctx) {
       })
 
       const decision = await awaitStart(run, exec.signal)
-      if (decision.action === 'timeout') {
-        service.settle(run, 'timed-out', { error: 'user did not start the run within 30 minutes' })
-        return {
-          status: 'timed-out',
-          output: outputTail(run.output),
-          note: 'The user never pressed Start. The card may still be visible; ask the user how to proceed instead of silently retrying.',
-        }
-      }
       if (decision.action === 'cancel') {
         service.settle(run, 'cancelled', { error: decision.reason ?? 'cancelled by user' })
         return {
@@ -709,4 +707,4 @@ export function apply(ctx) {
   })
 }
 
-export const __test = { RunRecord, FrameQueue, markRemote, InteractiveRunService, awaitStart, START_TIMEOUT_MS }
+export const __test = { RunRecord, FrameQueue, markRemote, InteractiveRunService, awaitStart }

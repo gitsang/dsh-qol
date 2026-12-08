@@ -168,6 +168,21 @@ test('awaitStart resolves start and honours abort', async () => {
   assert.equal((await decision2).action, 'cancel')
 })
 
+test('awaitStart has no deadline: a parked run outlives any wait budget', async () => {
+  const service = makeService()
+  service.broadcast = () => {}
+  const run = service.park({ sessionId: 's1', argv: ['true'], cwd: '/tmp', title: '' })
+  const controller = new AbortController()
+  let resolved = false
+  const decision = awaitStart(run, controller.signal).then((value) => { resolved = true; return value })
+  // No timer may fire on its own: the promise stays pending with no clock.
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  assert.equal(resolved, false)
+  assert.equal(run.state, 'pending')
+  await service.start('s1', run.id)
+  assert.equal((await decision).action, 'start')
+})
+
 test('dismiss refuses live runs and sweeps settled ones', async () => {
   const service = makeService()
   const frames = []

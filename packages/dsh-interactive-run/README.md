@@ -53,7 +53,7 @@ An empty capture group (the `()` above) makes send-input write just a newline �
 
 ## Behavior and limits
 
-- Wait-for-Start budget: 30 minutes (the tool then returns `timed-out`; the card stays actionable). Running budget: 60 minutes. Settled cards linger 10 minutes for reconnects.
+- Wait-for-Start: **no deadline** — a card parked overnight still works. The call ends only on Start, Cancel, or the agent turn's own cancellation. Running budget: 60 minutes. Settled cards linger 10 minutes for reconnects.
 - Per-session cap: 4 concurrent parked/running runs. Retained output: 256 KiB per run; the model sees the last 8 KiB.
 - The command runs with **your own user permissions, outside the agent sandbox** (same permission model as the built-in sidebar terminal). The card always shows the full argv and cwd — pressing Start is informed consent.
 - Browser reconnects restore the card and retained output from the host snapshot.
